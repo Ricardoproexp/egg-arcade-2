@@ -2,7 +2,8 @@ import {accountKey} from './account-storage';
 import {SessionContext} from './session-context';
 import {useEffect,useState,useContext,type Dispatch,type SetStateAction} from 'react';
 import {Link} from '@tanstack/react-router';
-import {Settings,ChevronDown,ChevronRight,ArrowLeft,Headphones,LogOut,Gamepad2,Trophy,Gift,Ticket,BarChart3,Gem,Flag,Shield,Trash2,HelpCircle,Coins,X} from 'lucide-react';
+import {useAdminAccess} from './admin-access';
+import {Settings,ChevronDown,ChevronRight,ArrowLeft,Headphones,LogOut,Gamepad2,Trophy,Gift,Ticket,BarChart3,Gem,Flag,Shield,ShieldCheck,Trash2,HelpCircle,Coins,X} from 'lucide-react';
 import {DialogClose} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
 import {defaults,type State} from './store';
@@ -34,6 +35,7 @@ const unavailable:Record<string,string>={
 const entries=[[BarChart3,'Estatísticas da Livestream'],[Trophy,'Torneios'],[Gem,'Meus NFTs'],[Flag,'Eventos'],[BarChart3,'Quadro de Líderes'],[Gift,'Convide Amigos & Ganhe Prêmios'],[Ticket,'Meus Cupons']] as const;
 export function SideMenu({coinBalance,state,setState,close,paused,setPaused,resetFilters}:{coinBalance:number;state:State;setState:Dispatch<SetStateAction<State>>;close:()=>void;paused:boolean;setPaused:Dispatch<SetStateAction<boolean>>;resetFilters:()=>void}){
  const {logout}=useContext(SessionContext);
+ const adminAccess=useAdminAccess();
  const [panel,setPanel]=useState<string|null>(null),[feedback,setFeedback]=useState(''),[confirmClear,setConfirmClear]=useState(false);
  const setting=(title:string,description:string,control?:React.ReactNode)=> <button className="drawer-setting" onClick={()=>setPanel(title)}><span><strong>{title}</strong><small>{description}</small></span>{control}</button>;
  const toolbar=<div className="menu-tools"><button onClick={()=>setPanel('Moedas')} aria-label={`Saldo: ${coinBalance} moedas`}><Coins aria-hidden="true"/><span>{coinBalance.toLocaleString('pt-PT')}</span></button><button onClick={()=>setPanel('Missões')}><Flag aria-hidden="true"/>Missões</button><DialogClose className="menu-close" aria-label="Fechar"><X aria-hidden="true"/></DialogClose></div>;
@@ -56,6 +58,7 @@ export function SideMenu({coinBalance,state,setState,close,paused,setPaused,rese
  {setting('Modo Invisível','Gere a tua presença na comunidade.',<ChevronRight/>)}
  </details>
  <section className="menu-section"><h2><Shield size={16}/> Conta e apoio</h2>
+ {adminAccess.role&&<Link to="/admin" onClick={close} className="menu-account-row admin-menu-link"><ShieldCheck size={19}/><span>Painel administrativo</span><ChevronRight size={16}/></Link>}
  <button className="menu-account-row" onClick={()=>setPanel('Privacidade')}><Shield size={19}/><span>Privacidade</span><ChevronRight size={16}/></button>
  <details className="drawer-help"><summary><span><HelpCircle size={19}/> Ajuda</span><ChevronDown size={16}/></summary><p>Usa o botão + para publicar ou gravar. No teu perfil, podes editar a foto, o fundo e os teus dados. Em Chat, cria uma conversa ou junta a tua equipa num grupo.</p></details>
  <details className="menu-data"><summary><span><Trash2 size={19}/> Gerir conteúdos</span><ChevronDown size={16}/></summary><p>Apaga as tuas publicações e conversas. O teu perfil é mantido.</p><Button variant="outline" onClick={()=>setConfirmClear(true)}>Apagar conteúdos</Button>
