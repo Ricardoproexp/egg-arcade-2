@@ -1,7 +1,8 @@
 import { isMessageRequest } from "./chat-model";
 import { EggLogo } from "./egg-logo";
 import { usePublishPresence } from "./presence";
-import { UserSearch } from "./user-search";
+import { SearchBox, SearchProvider, SearchResults } from "./search-box";
+import { PublishForm, type PublishDraft } from "./publish-form";
 import { publicPost } from "./user-directory";
 import { BackLink } from "./back-link";
 import { PublicationPage, CommentThread } from "./publication-page";
@@ -19,7 +20,7 @@ import { ChatPage } from "./chat-page";
 import { SideMenu, useMenuSettings } from "./side-menu";
 import { rankLives, usePopularity } from "./popularity";
 import { listLiveStreams, type LiveStreamRecord } from "./live-service";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouterState, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Home,
@@ -28,7 +29,6 @@ import {
   Users,
   MessageCircle,
   Plus,
-  Search,
   Bell,
   Heart,
   Bookmark,
@@ -58,7 +58,6 @@ import {
   games,
   toggle,
   uid,
-  validImage,
   writeState,
   useArcadeStore,
   type Post,
@@ -66,6 +65,7 @@ import {
 } from "./store";
 import { Studio } from "./studio";
 import { Recorder } from "./recorder";
+const EMPTY_PUBLISH_DRAFT: PublishDraft = { text: "", game: "Geral", image: "" };
 const navigation = [
   { to: "/", label: "Feed", icon: Home },
   { to: "/ao-vivo", label: "Ao vivo", icon: Radio },
@@ -134,45 +134,15 @@ export function Arcade() {
   );
   const allStreams = useMemo(() => [...streams, ...remoteStreams], [remoteStreams]);
   const search = "";
-  const userQuery = useRouterState({
-    select: (s) => (s.location.search as { q?: string }).q ?? "",
-  });
   const [game, setGame] = useState("Todos");
   const [tab, setTab] = useState("Para ti");
   const [modal, setModal] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const [postText, setPostText] = useState("");
-  const [postGame, setPostGame] = useState("Geral");
-  const [postImage, setPostImage] = useState("");
+  const publishDraft = useRef<PublishDraft>(EMPTY_PUBLISH_DRAFT);
   const [room, setRoom] = useState("r0");
   const [chatText, setChatText] = useState("");
   const [community, setCommunity] = useState<string | null>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
-  const [searchDraft, setSearchDraft] = useState(userQuery);
-  useEffect(() => {
-    setSearchDraft(userQuery);
-  }, [userQuery, path]);
-  useEffect(() => {
-    if (path !== "/pesquisar" || searchDraft === userQuery) return;
-    const timer = setTimeout(() => {
-      void navigate({
-        to: "/pesquisar",
-        search: { q: searchDraft },
-        replace: true,
-        resetScroll: false,
-      });
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [searchDraft, userQuery, path, navigate]);
-  async function openSearchProfile(user: string | undefined) {
-    await navigate({
-      to: "/pesquisar",
-      search: { q: searchDraft },
-      replace: true,
-      resetScroll: false,
-    });
-    await navigate({ to: "/perfil", search: { user } });
-  }
   useEffect(() => {
     setGame("Todos");
   }, [path]);
@@ -348,36 +318,21 @@ export function Arcade() {
       setNotice("Não foi possível partilhar. O navegador não permite copiar a ligação.");
     }
   }
-  async function chooseImage(file?: File) {
-    if (!file) return;
-    if (!validImage(file)) {
-      setNotice("Escolhe uma imagem JPEG, PNG ou WebP até 2 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setPostImage(reader.result);
-    };
-    reader.onerror = () => setNotice("Não foi possível ler a imagem.");
-    reader.readAsDataURL(file);
-  }
-  function publish(e: FormEvent) {
-    e.preventDefault();
-    if (!postText.trim()) return;
-    const draft = {
+  function handlePublish(draft: PublishDraft) {
+    if (!draft.text.trim()) return;
+    const base = {
       id: uid(),
       author: state.profile.name,
       handle: state.profile.handle,
-      game: postGame,
-      text: postText.trim(),
+      game: draft.game,
+      text: draft.text.trim(),
       likes: 0,
       time: "agora",
       own: true,
     };
-    const p: Post = postImage ? { ...draft, image: postImage } : draft;
+    const p: Post = draft.image ? { ...base, image: draft.image } : base;
     setState((s) => ({ ...s, posts: [p, ...s.posts] }));
-    setPostText("");
-    setPostImage("");
+    publishDraft.current = EMPTY_PUBLISH_DRAFT;
     setModal(null);
     setGame("Todos");
     setTab("Para ti");
@@ -634,896 +589,849 @@ export function Arcade() {
     );
   }
   return (
-    <ProfileContext.Provider
-      value={{
-        name: state.profile.name,
-        avatar: state.profile.avatar,
-        visit: () => {
-          setModal(null);
-          setPreview(null);
-        },
-      }}
-    >
-      <div
-        className={`arcade-app ${path === "/publicacao" ? "publication-mode" : ""} ${path === "/pesquisar" ? "user-search-mode" : ""}`}
+    <SearchProvider path={path}>
+      <ProfileContext.Provider
+        value={{
+          name: state.profile.name,
+          avatar: state.profile.avatar,
+          visit: () => {
+            setModal(null);
+            setPreview(null);
+          },
+        }}
       >
-        <header className="topbar arcade-topbar">
-          {path === "/pesquisar" ? (
-            <BackLink className="header-menu search-back">
-              <ArrowLeft />
-            </BackLink>
-          ) : (
-            <Button
-              className="header-menu"
-              aria-label="Abrir menu"
-              title="Menu"
-              aria-haspopup="dialog"
-              aria-expanded={modal === "menu"}
-              variant="ghost"
-              size="icon"
-              onClick={() => setModal("menu")}
-            >
-              <Menu />
-            </Button>
-          )}
-          <div className="searchbox header-search" role="search">
-            <Search />
-            <input
-              type="search"
-              autoFocus={path === "/pesquisar"}
-              aria-label="Pesquisar utilizadores"
-              placeholder="Pesquisar"
-              value={path === "/pesquisar" ? searchDraft : ""}
-              onFocus={() => {
-                if (path !== "/pesquisar") void navigate({ to: "/pesquisar", search: { q: "" } });
-              }}
-              onChange={(e) => setSearchDraft(e.target.value.slice(0, 100))}
-            />
-            {path === "/pesquisar" && searchDraft && (
+        <div
+          className={`arcade-app ${path === "/publicacao" ? "publication-mode" : ""} ${path === "/pesquisar" ? "user-search-mode" : ""}`}
+        >
+          <header className="topbar arcade-topbar">
+            {path === "/pesquisar" ? (
+              <BackLink className="header-menu search-back">
+                <ArrowLeft />
+              </BackLink>
+            ) : (
               <Button
-                size="icon"
+                className="header-menu"
+                aria-label="Abrir menu"
+                title="Menu"
+                aria-haspopup="dialog"
+                aria-expanded={modal === "menu"}
                 variant="ghost"
-                aria-label="Limpar pesquisa"
-                onClick={() => setSearchDraft("")}
+                size="icon"
+                onClick={() => setModal("menu")}
               >
-                ×
+                <Menu />
               </Button>
             )}
-          </div>
-          {path !== "/pesquisar" && (
-            <div className="top-actions header-actions">
-              <Button
-                aria-label="Loja"
-                title="Loja"
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  setModal(null);
-                  void navigate({ to: "/loja" });
-                }}
-              >
-                <Store />
-              </Button>
-              <Button
-                aria-label="Notificações"
-                title="Notificações"
-                variant="ghost"
-                size="icon"
-                onClick={() => setModal("notifications")}
-                className="bell"
-              >
-                <Bell />
-              </Button>
-              <Button
-                aria-label="Pessoas em live"
-                title="Pessoas em live"
-                variant="ghost"
-                size="icon"
-                onClick={() => setModal("lives")}
-              >
-                <Users />
-              </Button>
-            </div>
-          )}
-        </header>
-        {isLivePage ? (
-          activeLive ? (
-            <LivePage
-              key={activeLive.id}
-              stream={activeLive}
-              onPreview={(name, own) => setPreview({ name: own ? state.profile.name : name, own })}
-              following={state.followed.includes(activeLive.creator)}
-              followText={followLabel(state, activeLive.creator)}
-              popularity={popularity(activeLive)}
-              messages={state.messages[activeLive.id] ?? []}
-              onFollow={() => toggleFollow(activeLive.creator)}
-              onSend={(text) => addMessage("messages", activeLive.id, text)}
-              coinBalance={wallet.balance}
-              onGift={(id) => sendLiveGift(activeLive.id, id)}
-              onMinute={() => award(activeLive.id, "minute")}
-              storageError={storageError || popularitySaveError}
-            />
+            <SearchBox path={path} />
+            {path !== "/pesquisar" && (
+              <div className="top-actions header-actions">
+                <Button
+                  aria-label="Loja"
+                  title="Loja"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => {
+                    setModal(null);
+                    void navigate({ to: "/loja" });
+                  }}
+                >
+                  <Store />
+                </Button>
+                <Button
+                  aria-label="Notificações"
+                  title="Notificações"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setModal("notifications")}
+                  className="bell"
+                >
+                  <Bell />
+                </Button>
+                <Button
+                  aria-label="Pessoas em live"
+                  title="Pessoas em live"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setModal("lives")}
+                >
+                  <Users />
+                </Button>
+              </div>
+            )}
+          </header>
+          {isLivePage ? (
+            activeLive ? (
+              <LivePage
+                key={activeLive.id}
+                stream={activeLive}
+                onPreview={(name, own) =>
+                  setPreview({ name: own ? state.profile.name : name, own })
+                }
+                following={state.followed.includes(activeLive.creator)}
+                followText={followLabel(state, activeLive.creator)}
+                popularity={popularity(activeLive)}
+                messages={state.messages[activeLive.id] ?? []}
+                onFollow={() => toggleFollow(activeLive.creator)}
+                onSend={(text) => addMessage("messages", activeLive.id, text)}
+                coinBalance={wallet.balance}
+                onGift={(id) => sendLiveGift(activeLive.id, id)}
+                onMinute={() => award(activeLive.id, "minute")}
+                storageError={storageError || popularitySaveError}
+              />
+            ) : (
+              <main className="live-not-found">
+                <h1>{liveLoaded ? "Live não encontrada" : "A carregar transmissão…"}</h1>
+                <BackLink fallback="/ao-vivo">Voltar</BackLink>
+              </main>
+            )
           ) : (
-            <main className="live-not-found">
-              <h1>{liveLoaded ? "Live não encontrada" : "A carregar transmissão…"}</h1>
-              <BackLink fallback="/ao-vivo">Voltar</BackLink>
-            </main>
-          )
-        ) : (
-          <>
-            <div className="app-layout">
-              <aside className="left-sidebar">
-                <nav>
-                  {navigation.map((n) => (
+            <>
+              <div className="app-layout">
+                <aside className="left-sidebar">
+                  <nav>
+                    {navigation.map((n) => (
+                      <Link
+                        key={n.to}
+                        to={n.to}
+                        className={`nav-item ${path === n.to ? "active" : ""}`}
+                      >
+                        <n.icon />
+                        <span>{n.label}</span>
+                      </Link>
+                    ))}
+                  </nav>
+                  <Button className="create-button" onClick={() => setModal("create")}>
+                    <Plus />
+                    Criar
+                  </Button>
+                  <div className="sidebar-divider" />
+                  <h4>OS TEUS JOGOS</h4>
+                  {games.slice(0, 4).map((g) => (
                     <Link
-                      key={n.to}
-                      to={n.to}
-                      className={`nav-item ${path === n.to ? "active" : ""}`}
+                      to="/descobrir"
+                      className="sidebar-game"
+                      key={g}
+                      onClick={() => setTimeout(() => setGame(g), 0)}
                     >
-                      <n.icon />
-                      <span>{n.label}</span>
+                      <img src={images[g]} alt="" />
+                      {g}
                     </Link>
                   ))}
-                </nav>
-                <Button className="create-button" onClick={() => setModal("create")}>
-                  <Plus />
-                  Criar
-                </Button>
-                <div className="sidebar-divider" />
-                <h4>OS TEUS JOGOS</h4>
-                {games.slice(0, 4).map((g) => (
-                  <Link
-                    to="/descobrir"
-                    className="sidebar-game"
-                    key={g}
-                    onClick={() => setTimeout(() => setGame(g), 0)}
-                  >
-                    <img src={images[g]} alt="" />
-                    {g}
-                  </Link>
-                ))}
-                <div className="sidebar-bottom">
-                  <div className="mini-profile">
-                    <UserAvatar own name={state.profile.name} small />
-                    <div>
-                      <strong>
-                        <UserLink name={state.profile.name} own />
-                      </strong>
-                      <small>@{state.profile.handle}</small>
+                  <div className="sidebar-bottom">
+                    <div className="mini-profile">
+                      <UserAvatar own name={state.profile.name} small />
+                      <div>
+                        <strong>
+                          <UserLink name={state.profile.name} own />
+                        </strong>
+                        <small>@{state.profile.handle}</small>
+                      </div>
+                      <Link to="/perfil" aria-label="Editar perfil">
+                        <Settings size={17} />
+                      </Link>
                     </div>
-                    <Link to="/perfil" aria-label="Editar perfil">
-                      <Settings size={17} />
-                    </Link>
                   </div>
-                </div>
-              </aside>
-              <main className="main-content">
-                {storageError && (
-                  <p role="alert" className="storage-warning">
-                    Não foi possível guardar as alterações. Tenta novamente antes de fechar a
-                    aplicação.
-                  </p>
-                )}
-                {search && <p className="search-summary">Resultados para “{search}”</p>}
-                {path === "/pesquisar" && (
-                  <UserSearch query={searchDraft} onOpenProfile={openSearchProfile} />
-                )}
-                {path === "/" && (
-                  <>
-                    <div className="content-tabs">
-                      {["Para ti", "Seguindo"].map((t) => (
-                        <Button
-                          key={t}
-                          variant="ghost"
-                          onClick={() => setTab(t)}
-                          className={tab === t ? "selected" : ""}
-                        >
-                          {t}
-                        </Button>
-                      ))}
-                    </div>
-                    {filters}
-                    <section className="community-banner">
-                      <img
-                        src={banner}
-                        alt="Mascote Egg Arcade em tons de azul e personagens de jogos"
-                      />
-                      <div>
-                        <span>A TUA MALTA ESTÁ AQUI 🎮</span>
-                        <h1>
-                          O jogo é melhor
-                          <br />
-                          em comunidade.
-                        </h1>
-                        <p>Partilha a tua próxima aventura.</p>
-                        <Button onClick={() => setModal("publish")}>
-                          Bora jogar <ChevronRight />
-                        </Button>
-                      </div>
-                    </section>
-                    <section>
-                      <div className="section-heading">
-                        <h2>
-                          <Radio />
-                          {tab === "Para ti" ? "Lives em destaque" : "Lives de quem segues"}{" "}
-                        </h2>
-                        <Link to="/ao-vivo">
-                          Ver tudo <ChevronRight />
-                        </Link>
-                      </div>
-                      <div className="streams-grid">
-                        {featuredLives.map((s) => StreamCard({ s }))}
-                      </div>
-                      {!featuredLives.length &&
-                        empty(
-                          tab === "Seguindo"
-                            ? "Ainda não há transmissões de quem segues."
-                            : "Ainda não há transmissões disponíveis.",
-                        )}
-                    </section>
-                    {
-                      <>
-                        <div className="composer-bar">
-                          <UserAvatar own name={state.profile.name} small />
-                          <Button variant="ghost" onClick={() => setModal("publish")}>
-                            O que se passa no teu jogo, {state.profile.name.split(" ")[0]}?
-                          </Button>
+                </aside>
+                <main className="main-content">
+                  {storageError && (
+                    <p role="alert" className="storage-warning">
+                      Não foi possível guardar as alterações. Tenta novamente antes de fechar a
+                      aplicação.
+                    </p>
+                  )}
+                  {search && <p className="search-summary">Resultados para “{search}”</p>}
+                  {path === "/pesquisar" && <SearchResults />}
+                  {path === "/" && (
+                    <>
+                      <div className="content-tabs">
+                        {["Para ti", "Seguindo"].map((t) => (
                           <Button
-                            size="icon"
+                            key={t}
                             variant="ghost"
-                            aria-label="Publicar com imagem"
-                            onClick={() => setModal("publish")}
+                            onClick={() => setTab(t)}
+                            className={tab === t ? "selected" : ""}
                           >
-                            <ImagePlus />
-                          </Button>
-                        </div>
-                        <div className="section-heading">
-                          <h2>
-                            <Flame />
-                            Na comunidade
-                          </h2>
-                          <span>As tuas histórias de jogo</span>
-                        </div>
-                        {filteredPosts
-                          .filter(
-                            (p) => tab !== "Seguindo" || p.own || state.followed.includes(p.author),
-                          )
-                          .map((p) => PostCard({ p }))}
-                        {!filteredPosts.filter(
-                          (p) => tab !== "Seguindo" || p.own || state.followed.includes(p.author),
-                        ).length &&
-                          empty(
-                            tab === "Seguindo"
-                              ? "Segue um criador para veres aqui as suas publicações."
-                              : undefined,
-                          )}
-                      </>
-                    }
-                  </>
-                )}
-                {path === "/ao-vivo" && (
-                  <>
-                    <div className="page-heading">
-                      <div>
-                        <h1>Ao vivo </h1>
-                        <p>As transmissões da comunidade aparecem aqui.</p>
-                      </div>
-                      <Radio />
-                    </div>
-                    {filters}
-                    <div className="streams-grid">
-                      {filteredStreams.map((s) => StreamCard({ s }))}
-                    </div>
-                    {!filteredStreams.length &&
-                      empty("Ainda não há transmissões disponíveis.")}{" "}
-                  </>
-                )}
-                {path === "/descobrir" && (
-                  <>
-                    <div className="page-heading">
-                      <div>
-                        <h1>Descobrir</h1>
-                        <p>Encontra o teu próximo jogo e a tua malta.</p>
-                      </div>
-                      <Compass />
-                    </div>
-                    {filters}
-                    <div className="section-heading">
-                      <h2>Jogos populares</h2>
-                    </div>
-                    <div className="games-grid">
-                      {games
-                        .filter((g) => matches(g) && (game === "Todos" || g === game))
-                        .map((g) => (
-                          <Button
-                            variant="ghost"
-                            className="game-card"
-                            key={g}
-                            onClick={() => setGame(g)}
-                          >
-                            <img src={images[g]} alt={`Arte de ${g}`} />
-                            <strong>{g}</strong>
-                            <small>
-                              Explorar comunidade <ChevronRight size={13} />
-                            </small>
+                            {t}
                           </Button>
                         ))}
-                    </div>
-                    <div className="section-heading">
-                      <h2>Criadores em destaque</h2>
-                    </div>
-                    {allStreams
-                      .filter(
-                        (s) => matches(s.creator, s.game) && (game === "Todos" || game === s.game),
-                      )
-                      .map((s) => (
-                        <div className="creator-row" key={s.id}>
+                      </div>
+                      {filters}
+                      <section className="community-banner">
+                        <img
+                          src={banner}
+                          alt="Mascote Egg Arcade em tons de azul e personagens de jogos"
+                        />
+                        <div>
+                          <span>A TUA MALTA ESTÁ AQUI 🎮</span>
+                          <h1>
+                            O jogo é melhor
+                            <br />
+                            em comunidade.
+                          </h1>
+                          <p>Partilha a tua próxima aventura.</p>
+                          <Button onClick={() => setModal("publish")}>
+                            Bora jogar <ChevronRight />
+                          </Button>
+                        </div>
+                      </section>
+                      <section>
+                        <div className="section-heading">
+                          <h2>
+                            <Radio />
+                            {tab === "Para ti" ? "Lives em destaque" : "Lives de quem segues"}{" "}
+                          </h2>
+                          <Link to="/ao-vivo">
+                            Ver tudo <ChevronRight />
+                          </Link>
+                        </div>
+                        <div className="streams-grid">
+                          {featuredLives.map((s) => StreamCard({ s }))}
+                        </div>
+                        {!featuredLives.length &&
+                          empty(
+                            tab === "Seguindo"
+                              ? "Ainda não há transmissões de quem segues."
+                              : "Ainda não há transmissões disponíveis.",
+                          )}
+                      </section>
+                      {
+                        <>
+                          <div className="composer-bar">
+                            <UserAvatar own name={state.profile.name} small />
+                            <Button variant="ghost" onClick={() => setModal("publish")}>
+                              O que se passa no teu jogo, {state.profile.name.split(" ")[0]}?
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              aria-label="Publicar com imagem"
+                              onClick={() => setModal("publish")}
+                            >
+                              <ImagePlus />
+                            </Button>
+                          </div>
+                          <div className="section-heading">
+                            <h2>
+                              <Flame />
+                              Na comunidade
+                            </h2>
+                            <span>As tuas histórias de jogo</span>
+                          </div>
+                          {filteredPosts
+                            .filter(
+                              (p) =>
+                                tab !== "Seguindo" || p.own || state.followed.includes(p.author),
+                            )
+                            .map((p) => PostCard({ p }))}
+                          {!filteredPosts.filter(
+                            (p) => tab !== "Seguindo" || p.own || state.followed.includes(p.author),
+                          ).length &&
+                            empty(
+                              tab === "Seguindo"
+                                ? "Segue um criador para veres aqui as suas publicações."
+                                : undefined,
+                            )}
+                        </>
+                      }
+                    </>
+                  )}
+                  {path === "/ao-vivo" && (
+                    <>
+                      <div className="page-heading">
+                        <div>
+                          <h1>Ao vivo </h1>
+                          <p>As transmissões da comunidade aparecem aqui.</p>
+                        </div>
+                        <Radio />
+                      </div>
+                      {filters}
+                      <div className="streams-grid">
+                        {filteredStreams.map((s) => StreamCard({ s }))}
+                      </div>
+                      {!filteredStreams.length &&
+                        empty("Ainda não há transmissões disponíveis.")}{" "}
+                    </>
+                  )}
+                  {path === "/descobrir" && (
+                    <>
+                      <div className="page-heading">
+                        <div>
+                          <h1>Descobrir</h1>
+                          <p>Encontra o teu próximo jogo e a tua malta.</p>
+                        </div>
+                        <Compass />
+                      </div>
+                      {filters}
+                      <div className="section-heading">
+                        <h2>Jogos populares</h2>
+                      </div>
+                      <div className="games-grid">
+                        {games
+                          .filter((g) => matches(g) && (game === "Todos" || g === game))
+                          .map((g) => (
+                            <Button
+                              variant="ghost"
+                              className="game-card"
+                              key={g}
+                              onClick={() => setGame(g)}
+                            >
+                              <img src={images[g]} alt={`Arte de ${g}`} />
+                              <strong>{g}</strong>
+                              <small>
+                                Explorar comunidade <ChevronRight size={13} />
+                              </small>
+                            </Button>
+                          ))}
+                      </div>
+                      <div className="section-heading">
+                        <h2>Criadores em destaque</h2>
+                      </div>
+                      {allStreams
+                        .filter(
+                          (s) =>
+                            matches(s.creator, s.game) && (game === "Todos" || game === s.game),
+                        )
+                        .map((s) => (
+                          <div className="creator-row" key={s.id}>
+                            <UserAvatar name={s.creator} />
+                            <div>
+                              <strong>
+                                <UserLink name={s.creator} />
+                              </strong>
+                              <p>{s.game}</p>
+                            </div>
+                            <Button
+                              variant={state.followed.includes(s.creator) ? "secondary" : "default"}
+                              onClick={() => toggleFollow(s.creator)}
+                            >
+                              {followLabel(state, s.creator)}
+                            </Button>
+                          </div>
+                        ))}
+                      <div className="section-heading">
+                        <h2>Publicações</h2>
+                      </div>
+                      {filteredPosts.map((p) => PostCard({ p }))}
+                      {!filteredPosts.length && empty()}
+                    </>
+                  )}
+                  {path === "/comunidades" && (
+                    <>
+                      {selectedCommunity ? (
+                        <>
+                          <Button variant="ghost" onClick={() => setCommunity(null)}>
+                            <ArrowLeft />
+                            Comunidades
+                          </Button>
+                          <div className="community-cover">
+                            <img
+                              src={images[selectedCommunity.game]}
+                              alt={selectedCommunity.game}
+                            />
+                          </div>
+                          <div className="page-heading">
+                            <div>
+                              <h1>{selectedCommunity.name}</h1>
+                              <p>{selectedCommunity.description}</p>
+                            </div>
+                            <Button onClick={() => updateList("joined", selectedCommunity.id)}>
+                              {state.joined.includes(selectedCommunity.id) ? "Sair" : "Entrar"}
+                            </Button>
+                          </div>
+                          <p className="local-note">{selectedCommunity.members} membros</p>
+                          {filteredPosts
+                            .filter((p) => p.game === selectedCommunity.game)
+                            .map((p) => PostCard({ p }))}
+                          {!filteredPosts.some((p) => p.game === selectedCommunity.game) && empty()}
+                        </>
+                      ) : (
+                        <>
+                          <div className="page-heading">
+                            <div>
+                              <h1>Comunidades</h1>
+                              <p>Encontra jogadores que partilham a tua paixão.</p>
+                            </div>
+                            <Button
+                              aria-label="Criar comunidade"
+                              onClick={() => setModal("community")}
+                            >
+                              <Plus />
+                              Criar
+                            </Button>
+                          </div>
+                          <p className="local-note"></p>
+                          {filters}
+                          {CommunityCards()}
+                        </>
+                      )}
+                    </>
+                  )}
+                  {path === "/publicacao" && (
+                    <PublicationPage
+                      key={postId ?? "missing"}
+                      post={pagePost ?? publicPost(postId)}
+                      state={state}
+                      setState={setState}
+                      renderPost={(p, onImage, onComment, onText) =>
+                        PostCard({ p, detail: true, onImage, onComment, onText })
+                      }
+                    />
+                  )}
+                  {path === "/loja" && (
+                    <ShopPage balance={wallet.balance} onBuy={wallet.buyLocalCoins} />
+                  )}
+                  {path === "/chat" && (
+                    <ChatPage
+                      state={state}
+                      setState={setState}
+                      search={search}
+                      initialView={chatView}
+                      rememberView={setChatView}
+                      createMode={chatCreate ?? null}
+                      onCreateMode={(mode) =>
+                        void navigate({
+                          to: "/chat",
+                          search: mode ? { create: mode } : {},
+                          replace: !!chatCreate,
+                        })
+                      }
+                      onCreateBack={() => {
+                        if (router.history.canGoBack()) router.history.back();
+                        else void navigate({ to: "/chat", search: {}, replace: true });
+                      }}
+                      storageError={storageError}
+                    />
+                  )}
+                  {path === "/perfil" && (
+                    <ProfilePage
+                      key={profileUser ?? "own"}
+                      user={profileUser}
+                      state={state}
+                      coinBalance={wallet.balance}
+                      diamondBalance={wallet.diamonds["me"] ?? 0}
+                      edit={() => setModal("profile")}
+                      message={openProfileChat}
+                      follow={toggleFollow}
+                      renderPost={(p) => PostCard({ p })}
+                    />
+                  )}
+                </main>
+                <aside className="right-sidebar">
+                  <div className="right-heading">
+                    <h3>
+                      <Users />
+                      Comunidades populares
+                    </h3>
+                    <Link to="/comunidades" aria-label="Ver comunidades">
+                      <ChevronRight />
+                    </Link>
+                  </div>
+                  {state.communities
+                    .filter((c) => matches(c.name, c.game))
+                    .slice(0, 4)
+                    .map((c) => (
+                      <div className="side-community" key={c.id}>
+                        <img src={images[c.game]} alt="" />
+                        <div>
+                          <strong>{c.name}</strong>
+                          <small>{c.members}</small>
+                        </div>
+                        <Button
+                          aria-label={`${state.joined.includes(c.id) ? "Sair de" : "Entrar em"} ${c.name}`}
+                          title={state.joined.includes(c.id) ? "Sair" : "Entrar"}
+                          size="icon"
+                          variant="ghost"
+                          className="text-primary"
+                          onClick={() => updateList("joined", c.id)}
+                        >
+                          {state.joined.includes(c.id) ? <Check /> : <Plus />}
+                        </Button>
+                      </div>
+                    ))}
+                  <Link to="/comunidades" className="side-more">
+                    Explorar comunidades <ChevronRight />
+                  </Link>
+                  <div className="sidebar-divider" />
+                  <div className="right-heading">
+                    <h3>
+                      <Flame />
+                      Quem seguir
+                    </h3>
+                  </div>
+                  {allStreams
+                    .filter((s) => matches(s.creator, s.game))
+                    .slice(0, 3)
+                    .map((s) => (
+                      <div className="side-community" key={s.id}>
+                        <UserAvatar name={s.creator} small />
+                        <div>
+                          <strong>
+                            <UserLink name={s.creator} />
+                            <span className="creator-check"> ✓</span>
+                          </strong>
+                          <small>{s.game}</small>
+                        </div>
+                        <Button
+                          aria-label={followAction(state, s.creator)}
+                          title={followLabel(state, s.creator)}
+                          aria-pressed={state.followed.includes(s.creator)}
+                          size="icon"
+                          variant="ghost"
+                          className="text-primary"
+                          onClick={() => toggleFollow(s.creator)}
+                        >
+                          {state.followed.includes(s.creator) ? <Check /> : <Plus />}
+                        </Button>
+                      </div>
+                    ))}
+                  <div className="community-callout">
+                    <Trophy />
+                    <h3>
+                      Mais uma partida?
+                      <br />
+                      Mais uma história.
+                    </h3>
+                    <p>
+                      Joga, cria e partilha
+                      <br />
+                      com a tua comunidade.
+                    </p>
+                    <Button variant="outline" onClick={() => setModal("publish")}>
+                      Partilhar uma aventura <ChevronRight />
+                    </Button>
+                  </div>
+                </aside>
+              </div>
+              <nav className="mobile-nav">
+                {navigation.slice(0, 5).map((n, i) => (
+                  <span key={n.to} className={i === 2 ? "with-plus" : ""}>
+                    {i === 2 && (
+                      <Button
+                        className="mobile-plus"
+                        size="icon"
+                        aria-label="Criar publicação, transmissão ou gravação"
+                        onClick={() => setModal("create")}
+                      >
+                        <Plus />
+                      </Button>
+                    )}
+                    <Link to={n.to} className={path === n.to ? "active" : ""}>
+                      <n.icon />
+                      <span className={i === 2 ? "sr-only" : undefined}>
+                        {n.label === "Descobrir" ? "Jogos" : n.label}
+                      </span>
+                    </Link>
+                  </span>
+                ))}
+              </nav>
+            </>
+          )}
+          <Dialog
+            open={!!modal}
+            onOpenChange={(v) => {
+              if (!v) setModal(null);
+            }}
+          >
+            <DialogContent
+              hideClose={menuSurface}
+              fullScreen={menuSurface}
+              {...(menuSurface ? { overlayClassName: "drawer-overlay" } : {})}
+              className={
+                menuSurface
+                  ? "arcade-dialog navigation-drawer"
+                  : modal === "studio"
+                    ? "arcade-dialog stream-dialog studio-dialog"
+                    : modal === "recorder"
+                      ? "arcade-dialog stream-dialog recorder-dialog"
+                      : "arcade-dialog"
+              }
+            >
+              <DialogTitle className={modal === "menu" ? "sr-only" : undefined}>
+                {modal === "menu"
+                  ? "Egg Arcade"
+                  : modal === "lives"
+                    ? suggestedLives
+                      ? "Lives sugeridas"
+                      : "Quem segues em live"
+                    : modal === "create"
+                      ? "O que vamos criar?"
+                      : modal === "publish"
+                        ? "Partilhar uma aventura"
+                        : modal === "profile"
+                          ? "Editar perfil"
+                          : modal === "community"
+                            ? "Criar comunidade"
+                            : modal === "room"
+                              ? "Criar sala"
+                              : modal === "notifications"
+                                ? "Notificações"
+                                : modal === "studio"
+                                  ? "Estúdio de transmissão"
+                                  : modal === "recorder"
+                                    ? "Estúdio de gravação"
+                                    : "Comentários"}
+              </DialogTitle>
+              <DialogDescription className={modal === "menu" ? "sr-only" : undefined}>
+                {modal === "menu"
+                  ? "O teu cantinho gaming."
+                  : modal === "lives"
+                    ? "Acompanha as transmissões da comunidade."
+                    : modal === "notifications"
+                      ? "A tua atividade num só lugar."
+                      : modal === "studio"
+                        ? "Prepara uma transmissão para a comunidade assistir."
+                        : modal === "recorder"
+                          ? "Grava e guarda o vídeo neste dispositivo."
+                          : "Dá vida ao teu espaço gaming."}
+              </DialogDescription>
+
+              {modal === "menu" && (
+                <div className="menu-scroll-area">
+                  <SideMenu
+                    coinBalance={wallet.balance}
+                    state={state}
+                    setState={setState}
+                    close={() => setModal(null)}
+                    paused={paused}
+                    setPaused={setPaused}
+                    resetFilters={() => {
+                      setGame("Todos");
+                      setTab("Para ti");
+                    }}
+                  />
+                </div>
+              )}
+              {modal === "lives" && (
+                <>
+                  <p className="local-note">
+                    {suggestedLives
+                      ? "As próximas transmissões aparecem aqui."
+                      : "As transmissões dos criadores que segues aparecem aqui."}
+                  </p>
+                  <div className="live-directory">
+                    {headerLives.map((s) => (
+                      <article className="live-directory-row" key={s.id}>
+                        <div className="live-open">
                           <UserAvatar name={s.creator} />
-                          <div>
+                          <span>
                             <strong>
                               <UserLink name={s.creator} />
                             </strong>
-                            <p>{s.game}</p>
-                          </div>
-                          <Button
-                            variant={state.followed.includes(s.creator) ? "secondary" : "default"}
-                            onClick={() => toggleFollow(s.creator)}
-                          >
-                            {followLabel(state, s.creator)}
-                          </Button>
-                        </div>
-                      ))}
-                    <div className="section-heading">
-                      <h2>Publicações</h2>
-                    </div>
-                    {filteredPosts.map((p) => PostCard({ p }))}
-                    {!filteredPosts.length && empty()}
-                  </>
-                )}
-                {path === "/comunidades" && (
-                  <>
-                    {selectedCommunity ? (
-                      <>
-                        <Button variant="ghost" onClick={() => setCommunity(null)}>
-                          <ArrowLeft />
-                          Comunidades
-                        </Button>
-                        <div className="community-cover">
-                          <img src={images[selectedCommunity.game]} alt={selectedCommunity.game} />
-                        </div>
-                        <div className="page-heading">
-                          <div>
-                            <h1>{selectedCommunity.name}</h1>
-                            <p>{selectedCommunity.description}</p>
-                          </div>
-                          <Button onClick={() => updateList("joined", selectedCommunity.id)}>
-                            {state.joined.includes(selectedCommunity.id) ? "Sair" : "Entrar"}
-                          </Button>
-                        </div>
-                        <p className="local-note">{selectedCommunity.members} membros</p>
-                        {filteredPosts
-                          .filter((p) => p.game === selectedCommunity.game)
-                          .map((p) => PostCard({ p }))}
-                        {!filteredPosts.some((p) => p.game === selectedCommunity.game) && empty()}
-                      </>
-                    ) : (
-                      <>
-                        <div className="page-heading">
-                          <div>
-                            <h1>Comunidades</h1>
-                            <p>Encontra jogadores que partilham a tua paixão.</p>
-                          </div>
-                          <Button
-                            aria-label="Criar comunidade"
-                            onClick={() => setModal("community")}
-                          >
-                            <Plus />
-                            Criar
-                          </Button>
-                        </div>
-                        <p className="local-note"></p>
-                        {filters}
-                        {CommunityCards()}
-                      </>
-                    )}
-                  </>
-                )}
-                {path === "/publicacao" && (
-                  <PublicationPage
-                    key={postId ?? "missing"}
-                    post={pagePost ?? publicPost(postId)}
-                    state={state}
-                    setState={setState}
-                    renderPost={(p, onImage, onComment, onText) =>
-                      PostCard({ p, detail: true, onImage, onComment, onText })
-                    }
-                  />
-                )}
-                {path === "/loja" && (
-                  <ShopPage balance={wallet.balance} onBuy={wallet.buyLocalCoins} />
-                )}
-                {path === "/chat" && (
-                  <ChatPage
-                    state={state}
-                    setState={setState}
-                    search={search}
-                    initialView={chatView}
-                    rememberView={setChatView}
-                    createMode={chatCreate ?? null}
-                    onCreateMode={(mode) =>
-                      void navigate({
-                        to: "/chat",
-                        search: mode ? { create: mode } : {},
-                        replace: !!chatCreate,
-                      })
-                    }
-                    onCreateBack={() => {
-                      if (router.history.canGoBack()) router.history.back();
-                      else void navigate({ to: "/chat", search: {}, replace: true });
-                    }}
-                    storageError={storageError}
-                  />
-                )}
-                {path === "/perfil" && (
-                  <ProfilePage
-                    key={profileUser ?? "own"}
-                    user={profileUser}
-                    state={state}
-                    coinBalance={wallet.balance}
-                    diamondBalance={wallet.diamonds["me"] ?? 0}
-                    edit={() => setModal("profile")}
-                    message={openProfileChat}
-                    follow={toggleFollow}
-                    renderPost={(p) => PostCard({ p })}
-                  />
-                )}
-              </main>
-              <aside className="right-sidebar">
-                <div className="right-heading">
-                  <h3>
-                    <Users />
-                    Comunidades populares
-                  </h3>
-                  <Link to="/comunidades" aria-label="Ver comunidades">
-                    <ChevronRight />
-                  </Link>
-                </div>
-                {state.communities
-                  .filter((c) => matches(c.name, c.game))
-                  .slice(0, 4)
-                  .map((c) => (
-                    <div className="side-community" key={c.id}>
-                      <img src={images[c.game]} alt="" />
-                      <div>
-                        <strong>{c.name}</strong>
-                        <small>{c.members}</small>
-                      </div>
-                      <Button
-                        aria-label={`${state.joined.includes(c.id) ? "Sair de" : "Entrar em"} ${c.name}`}
-                        title={state.joined.includes(c.id) ? "Sair" : "Entrar"}
-                        size="icon"
-                        variant="ghost"
-                        className="text-primary"
-                        onClick={() => updateList("joined", c.id)}
-                      >
-                        {state.joined.includes(c.id) ? <Check /> : <Plus />}
-                      </Button>
-                    </div>
-                  ))}
-                <Link to="/comunidades" className="side-more">
-                  Explorar comunidades <ChevronRight />
-                </Link>
-                <div className="sidebar-divider" />
-                <div className="right-heading">
-                  <h3>
-                    <Flame />
-                    Quem seguir
-                  </h3>
-                </div>
-                {allStreams
-                  .filter((s) => matches(s.creator, s.game))
-                  .slice(0, 3)
-                  .map((s) => (
-                    <div className="side-community" key={s.id}>
-                      <UserAvatar name={s.creator} small />
-                      <div>
-                        <strong>
-                          <UserLink name={s.creator} />
-                          <span className="creator-check"> ✓</span>
-                        </strong>
-                        <small>{s.game}</small>
-                      </div>
-                      <Button
-                        aria-label={followAction(state, s.creator)}
-                        title={followLabel(state, s.creator)}
-                        aria-pressed={state.followed.includes(s.creator)}
-                        size="icon"
-                        variant="ghost"
-                        className="text-primary"
-                        onClick={() => toggleFollow(s.creator)}
-                      >
-                        {state.followed.includes(s.creator) ? <Check /> : <Plus />}
-                      </Button>
-                    </div>
-                  ))}
-                <div className="community-callout">
-                  <Trophy />
-                  <h3>
-                    Mais uma partida?
-                    <br />
-                    Mais uma história.
-                  </h3>
-                  <p>
-                    Joga, cria e partilha
-                    <br />
-                    com a tua comunidade.
-                  </p>
-                  <Button variant="outline" onClick={() => setModal("publish")}>
-                    Partilhar uma aventura <ChevronRight />
-                  </Button>
-                </div>
-              </aside>
-            </div>
-            <nav className="mobile-nav">
-              {navigation.slice(0, 5).map((n, i) => (
-                <span key={n.to} className={i === 2 ? "with-plus" : ""}>
-                  {i === 2 && (
-                    <Button
-                      className="mobile-plus"
-                      size="icon"
-                      aria-label="Criar publicação, transmissão ou gravação"
-                      onClick={() => setModal("create")}
-                    >
-                      <Plus />
-                    </Button>
-                  )}
-                  <Link to={n.to} className={path === n.to ? "active" : ""}>
-                    <n.icon />
-                    <span className={i === 2 ? "sr-only" : undefined}>
-                      {n.label === "Descobrir" ? "Jogos" : n.label}
-                    </span>
-                  </Link>
-                </span>
-              ))}
-            </nav>
-          </>
-        )}
-        <Dialog
-          open={!!modal}
-          onOpenChange={(v) => {
-            if (!v) setModal(null);
-          }}
-        >
-          <DialogContent
-            hideClose={menuSurface}
-            fullScreen={menuSurface}
-            {...(menuSurface ? { overlayClassName: "drawer-overlay" } : {})}
-            className={
-              menuSurface
-                ? "arcade-dialog navigation-drawer"
-                : modal === "studio"
-                  ? "arcade-dialog stream-dialog studio-dialog"
-                  : modal === "recorder"
-                    ? "arcade-dialog stream-dialog recorder-dialog"
-                    : "arcade-dialog"
-            }
-          >
-            <DialogTitle className={modal === "menu" ? "sr-only" : undefined}>
-              {modal === "menu"
-                ? "Egg Arcade"
-                : modal === "lives"
-                  ? suggestedLives
-                    ? "Lives sugeridas"
-                    : "Quem segues em live"
-                  : modal === "create"
-                    ? "O que vamos criar?"
-                    : modal === "publish"
-                      ? "Partilhar uma aventura"
-                      : modal === "profile"
-                        ? "Editar perfil"
-                        : modal === "community"
-                          ? "Criar comunidade"
-                          : modal === "room"
-                            ? "Criar sala"
-                            : modal === "notifications"
-                              ? "Notificações"
-                              : modal === "studio"
-                                ? "Estúdio de transmissão"
-                                : modal === "recorder"
-                                  ? "Estúdio de gravação"
-                                  : "Comentários"}
-            </DialogTitle>
-            <DialogDescription className={modal === "menu" ? "sr-only" : undefined}>
-              {modal === "menu"
-                ? "O teu cantinho gaming."
-                : modal === "lives"
-                  ? "Acompanha as transmissões da comunidade."
-                  : modal === "notifications"
-                    ? "A tua atividade num só lugar."
-                    : modal === "studio"
-                      ? "Prepara uma transmissão para a comunidade assistir."
-                      : modal === "recorder"
-                        ? "Grava e guarda o vídeo neste dispositivo."
-                        : "Dá vida ao teu espaço gaming."}
-            </DialogDescription>
-
-            {modal === "menu" && (
-              <div className="menu-scroll-area">
-                <SideMenu
-                  coinBalance={wallet.balance}
-                  state={state}
-                  setState={setState}
-                  close={() => setModal(null)}
-                  paused={paused}
-                  setPaused={setPaused}
-                  resetFilters={() => {
-                    setGame("Todos");
-                    setTab("Para ti");
-                  }}
-                />
-              </div>
-            )}
-            {modal === "lives" && (
-              <>
-                <p className="local-note">
-                  {suggestedLives
-                    ? "As próximas transmissões aparecem aqui."
-                    : "As transmissões dos criadores que segues aparecem aqui."}
-                </p>
-                <div className="live-directory">
-                  {headerLives.map((s) => (
-                    <article className="live-directory-row" key={s.id}>
-                      <div className="live-open">
-                        <UserAvatar name={s.creator} />
-                        <span>
-                          <strong>
-                            <UserLink name={s.creator} />
-                          </strong>
-                          <small>{s.game}</small>
-                          <span className="directory-metrics">
-                            <span className="metric">
-                              <Eye />
-                              {s.viewers}
-                            </span>
-                            <span className="metric popularity">
-                              <Flame />
-                              {popularity(s).toLocaleString("pt-PT")}
+                            <small>{s.game}</small>
+                            <span className="directory-metrics">
+                              <span className="metric">
+                                <Eye />
+                                {s.viewers}
+                              </span>
+                              <span className="metric popularity">
+                                <Flame />
+                                {popularity(s).toLocaleString("pt-PT")}
+                              </span>
                             </span>
                           </span>
-                        </span>
-                        <button
-                          aria-label={`Ver live de ${s.creator}`}
-                          onClick={() => openLive(s.id)}
+                          <button
+                            aria-label={`Ver live de ${s.creator}`}
+                            onClick={() => openLive(s.id)}
+                          >
+                            <ChevronRight />
+                          </button>
+                        </div>
+                        <Button
+                          variant={state.followed.includes(s.creator) ? "secondary" : "default"}
+                          aria-label={followAction(state, s.creator)}
+                          title={followLabel(state, s.creator)}
+                          aria-pressed={state.followed.includes(s.creator)}
+                          onClick={() => toggleFollow(s.creator)}
                         >
-                          <ChevronRight />
-                        </button>
-                      </div>
-                      <Button
-                        variant={state.followed.includes(s.creator) ? "secondary" : "default"}
-                        aria-label={followAction(state, s.creator)}
-                        title={followLabel(state, s.creator)}
-                        aria-pressed={state.followed.includes(s.creator)}
-                        onClick={() => toggleFollow(s.creator)}
-                      >
-                        {followLabel(state, s.creator)}
-                      </Button>
-                    </article>
-                  ))}
+                          {followLabel(state, s.creator)}
+                        </Button>
+                      </article>
+                    ))}
+                  </div>
+                  {!headerLives.length &&
+                    empty(
+                      suggestedLives
+                        ? "Ainda não há transmissões disponíveis neste momento."
+                        : "Nenhum dos criadores que segues tem uma transmissão disponível neste momento.",
+                    )}
+                </>
+              )}
+              {modal === "create" && (
+                <div className="create-menu">
+                  <Button variant="secondary" onClick={() => setModal("publish")}>
+                    <ImagePlus />
+                    <span>
+                      <strong>Publicar</strong>
+                      <small>Partilha uma aventura no feed</small>
+                    </span>
+                    <ChevronRight />
+                  </Button>
+                  <Button variant="secondary" onClick={() => setModal("studio")}>
+                    <Radio />
+                    <span>
+                      <strong>Transmitir Ao Vivo</strong>
+                      <small>Prepara a tua live no Egg Arcade</small>
+                    </span>
+                    <ChevronRight />
+                  </Button>
+                  <Button variant="secondary" onClick={() => setModal("recorder")}>
+                    <Camera />
+                    <span>
+                      <strong>Gravar</strong>
+                      <small>Grava e guarda um vídeo neste dispositivo</small>
+                    </span>
+                    <ChevronRight />
+                  </Button>
                 </div>
-                {!headerLives.length &&
-                  empty(
-                    suggestedLives
-                      ? "Ainda não há transmissões disponíveis neste momento."
-                      : "Nenhum dos criadores que segues tem uma transmissão disponível neste momento.",
-                  )}
-              </>
-            )}
-            {modal === "create" && (
-              <div className="create-menu">
-                <Button variant="secondary" onClick={() => setModal("publish")}>
-                  <ImagePlus />
-                  <span>
-                    <strong>Publicar</strong>
-                    <small>Partilha uma aventura no feed</small>
-                  </span>
-                  <ChevronRight />
-                </Button>
-                <Button variant="secondary" onClick={() => setModal("studio")}>
-                  <Radio />
-                  <span>
-                    <strong>Transmitir Ao Vivo</strong>
-                    <small>Prepara a tua live no Egg Arcade</small>
-                  </span>
-                  <ChevronRight />
-                </Button>
-                <Button variant="secondary" onClick={() => setModal("recorder")}>
-                  <Camera />
-                  <span>
-                    <strong>Gravar</strong>
-                    <small>Grava e guarda um vídeo neste dispositivo</small>
-                  </span>
-                  <ChevronRight />
-                </Button>
-              </div>
-            )}
-            {modal === "publish" && (
-              <form className="arcade-form" onSubmit={publish}>
-                <label>
-                  O que queres partilhar?
-                  <textarea
-                    required
-                    maxLength={2000}
-                    rows={5}
-                    placeholder="Conta-nos a tua próxima aventura…"
-                    value={postText}
-                    onChange={(e) => setPostText(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Categoria
-                  <select value={postGame} onChange={(e) => setPostGame(e.target.value)}>
-                    {["Geral", ...games].map((g) => (
-                      <option key={g}>{g}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="file-label">
-                  <ImagePlus />
-                  Adicionar imagem (JPEG, PNG ou WebP · até 2 MB)
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => chooseImage(e.target.files?.[0])}
-                  />
-                </label>
-                {postImage && (
-                  <>
-                    <img className="upload-preview" src={postImage} alt="Imagem escolhida" />
-                    <Button type="button" variant="ghost" onClick={() => setPostImage("")}>
-                      Remover imagem
-                    </Button>
-                  </>
-                )}
-                <Button type="submit" disabled={!postText.trim()}>
-                  Publicar
-                </Button>
-              </form>
-            )}
-            {selectedPost && (
-              <CommentThread
-                key={selectedPost.id}
-                postId={selectedPost.id}
-                state={state}
-                setState={setState}
-                inputLabel="Comentário"
-              />
-            )}
-            {modal === "profile" && (
-              <ProfileEditor
-                profile={state.profile}
-                save={(profile) => {
-                  const next = { ...state, profile };
-                  if (!writeState(next)) return false;
-                  setState(next);
-                  setModal(null);
-                  setNotice("Perfil atualizado.");
-                  return true;
-                }}
-              />
-            )}
-            {(modal === "community" || modal === "room") && (
-              <form
-                className="arcade-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const d = new FormData(e.currentTarget);
-                  const name = String(d.get("name")).trim();
-                  if (!name) return;
-                  const g = String(d.get("game"));
-                  const id = uid();
-                  if (modal === "community") {
-                    setState((s) => ({
-                      ...s,
-                      communities: [
-                        ...s.communities,
-                        {
-                          id,
-                          name,
-                          game: g,
-                          description:
-                            String(d.get("description")).trim() || "O espaço da tua comunidade.",
-                          members: "0",
-                        },
-                      ],
-                      joined: [...s.joined, id],
-                    }));
-                  } else {
-                    setState((s) => ({ ...s, rooms: [...s.rooms, { id, name, game: g }] }));
-                    setRoom(id);
-                  }
-                  setModal(null);
-                  setNotice("Criado com sucesso.");
-                }}
-              >
-                <label>
-                  Nome
-                  <input
-                    name="name"
-                    required
-                    maxLength={60}
-                    pattern=".*\S.*"
-                    placeholder={modal === "community" ? "A nossa equipa" : "Sala da equipa"}
-                  />
-                </label>
-                <label>
-                  Jogo
-                  <select name="game">
-                    {games.map((g) => (
-                      <option key={g}>{g}</option>
-                    ))}
-                  </select>
-                </label>
-                {modal === "community" && (
+              )}
+              {modal === "publish" && (
+                <PublishForm
+                  initialDraft={publishDraft.current}
+                  onDraftChange={(next) => {
+                    publishDraft.current = next;
+                  }}
+                  onNotice={setNotice}
+                  onPublish={handlePublish}
+                />
+              )}
+              {selectedPost && (
+                <CommentThread
+                  key={selectedPost.id}
+                  postId={selectedPost.id}
+                  state={state}
+                  setState={setState}
+                  inputLabel="Comentário"
+                />
+              )}
+              {modal === "profile" && (
+                <ProfileEditor
+                  profile={state.profile}
+                  save={(profile) => {
+                    const next = { ...state, profile };
+                    if (!writeState(next)) return false;
+                    setState(next);
+                    setModal(null);
+                    setNotice("Perfil atualizado.");
+                    return true;
+                  }}
+                />
+              )}
+              {(modal === "community" || modal === "room") && (
+                <form
+                  className="arcade-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const d = new FormData(e.currentTarget);
+                    const name = String(d.get("name")).trim();
+                    if (!name) return;
+                    const g = String(d.get("game"));
+                    const id = uid();
+                    if (modal === "community") {
+                      setState((s) => ({
+                        ...s,
+                        communities: [
+                          ...s.communities,
+                          {
+                            id,
+                            name,
+                            game: g,
+                            description:
+                              String(d.get("description")).trim() || "O espaço da tua comunidade.",
+                            members: "0",
+                          },
+                        ],
+                        joined: [...s.joined, id],
+                      }));
+                    } else {
+                      setState((s) => ({ ...s, rooms: [...s.rooms, { id, name, game: g }] }));
+                      setRoom(id);
+                    }
+                    setModal(null);
+                    setNotice("Criado com sucesso.");
+                  }}
+                >
                   <label>
-                    Descrição
-                    <textarea name="description" maxLength={500} />
+                    Nome
+                    <input
+                      name="name"
+                      required
+                      maxLength={60}
+                      pattern=".*\S.*"
+                      placeholder={modal === "community" ? "A nossa equipa" : "Sala da equipa"}
+                    />
                   </label>
-                )}
-                <Button type="submit">Criar {modal === "community" ? "comunidade" : "sala"}</Button>
-              </form>
-            )}
-            {modal === "notifications" && (
-              <div className="launch-empty">
-                <Bell />
-                <h3>Notificações indisponíveis</h3>
-                <p>
-                  Esta versão ainda não recebe alertas de outros utilizadores. A entrega de
-                  notificações requer backend e sincronização entre contas.
-                </p>
+                  <label>
+                    Jogo
+                    <select name="game">
+                      {games.map((g) => (
+                        <option key={g}>{g}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {modal === "community" && (
+                    <label>
+                      Descrição
+                      <textarea name="description" maxLength={500} />
+                    </label>
+                  )}
+                  <Button type="submit">
+                    Criar {modal === "community" ? "comunidade" : "sala"}
+                  </Button>
+                </form>
+              )}
+              {modal === "notifications" && (
+                <div className="launch-empty">
+                  <Bell />
+                  <h3>Notificações indisponíveis</h3>
+                  <p>
+                    Esta versão ainda não recebe alertas de outros utilizadores. A entrega de
+                    notificações requer backend e sincronização entre contas.
+                  </p>
+                </div>
+              )}
+              {modal === "studio" && <Studio creatorName={state.profile.name} />}
+              {modal === "recorder" && <Recorder />}
+            </DialogContent>
+          </Dialog>
+          <Dialog
+            open={pendingUnfollow !== null}
+            onOpenChange={(open) => {
+              if (!open) setPendingUnfollow(null);
+            }}
+          >
+            <DialogContent className="arcade-dialog unfollow-confirm-dialog">
+              <DialogTitle>Deixar de seguir {pendingUnfollow}?</DialogTitle>
+              <DialogDescription>
+                Tens a certeza que queres deixar de seguir {pendingUnfollow}? Podes voltar a seguir
+                este perfil mais tarde.
+              </DialogDescription>
+              <div className="unfollow-confirm-actions">
+                <Button variant="destructive" onClick={() => setPendingUnfollow(null)}>
+                  Cancelar
+                </Button>
+                <Button onClick={confirmUnfollow}>Deixar de seguir</Button>
               </div>
-            )}
-            {modal === "studio" && <Studio creatorName={state.profile.name} />}
-            {modal === "recorder" && <Recorder />}
-          </DialogContent>
-        </Dialog>
-        <Dialog
-          open={pendingUnfollow !== null}
-          onOpenChange={(open) => {
-            if (!open) setPendingUnfollow(null);
-          }}
-        >
-          <DialogContent className="arcade-dialog unfollow-confirm-dialog">
-            <DialogTitle>Deixar de seguir {pendingUnfollow}?</DialogTitle>
-            <DialogDescription>
-              Tens a certeza que queres deixar de seguir {pendingUnfollow}? Podes voltar a seguir
-              este perfil mais tarde.
-            </DialogDescription>
-            <div className="unfollow-confirm-actions">
-              <Button variant="destructive" onClick={() => setPendingUnfollow(null)}>
-                Cancelar
-              </Button>
-              <Button onClick={confirmUnfollow}>Deixar de seguir</Button>
+            </DialogContent>
+          </Dialog>
+          {preview && (
+            <ProfilePreview
+              key={`${preview.name}:${preview.compose}`}
+              target={preview}
+              state={state}
+              setState={setState}
+              close={() => setPreview(null)}
+              follow={toggleFollow}
+              storageError={storageError}
+            />
+          )}
+          {notice && (
+            <div className="toast" role="status">
+              <Check />
+              {notice}
             </div>
-          </DialogContent>
-        </Dialog>
-        {preview && (
-          <ProfilePreview
-            key={`${preview.name}:${preview.compose}`}
-            target={preview}
-            state={state}
-            setState={setState}
-            close={() => setPreview(null)}
-            follow={toggleFollow}
-            storageError={storageError}
-          />
-        )}
-        {notice && (
-          <div className="toast" role="status">
-            <Check />
-            {notice}
-          </div>
-        )}
-      </div>
-    </ProfileContext.Provider>
+          )}
+        </div>
+      </ProfileContext.Provider>
+    </SearchProvider>
   );
 }

@@ -2,12 +2,8 @@ import { NewChatPage, type CreateChatMode } from "./new-chat-page";
 import { GroupDetails } from "./group-details";
 import { GroupPortrait } from "./chat-people";
 import { isGroupAdmin, chatActor } from "./chat-groups";
-import {
-  ChatMedia,
-  attachmentTypes,
-  validChatAttachment,
-  saveChatAttachment,
-} from "./chat-attachments";
+import { ChatMedia, saveChatAttachment } from "./chat-attachments";
+import { ChatComposer } from "./chat-composer";
 import { UserLink, UserAvatar } from "./profile-links";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Link } from "@tanstack/react-router";
@@ -16,12 +12,9 @@ import {
   MessageCircle,
   Hash,
   Plus,
-  Send,
   Check,
   ShieldX,
   ArrowLeft,
-  ImagePlus,
-  X,
   MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -58,7 +51,6 @@ export function ChatPage({
 }) {
   const [tab, setTab] = useState<Tab>(initialView?.tab ?? "messages"),
     [selected, setSelected] = useState<string | null>(initialView?.selected ?? null),
-    [draft, setDraft] = useState(""),
     [notice, setNotice] = useState("");
   const [localCreateMode, setLocalCreateMode] = useState<CreateChatMode | null>(null),
     [groupDetails, setGroupDetails] = useState(false);
@@ -68,29 +60,10 @@ export function ChatPage({
     onCreateMode?.(mode);
   };
   const end = useRef<HTMLDivElement>(null),
-    page = useRef<HTMLElement>(null),
-    fileInput = useRef<HTMLInputElement>(null);
-  const [attachment, setAttachment] = useState<File | null>(null),
-    [uploadError, setUploadError] = useState(""),
-    [sending, setSending] = useState(false);
+    page = useRef<HTMLElement>(null);
   useEffect(() => {
     rememberView?.({ tab, selected });
   }, [tab, selected, rememberView]);
-  const activeThread = useRef(selected);
-  activeThread.current = selected;
-  useEffect(() => {
-    setAttachment(null);
-    setUploadError("");
-  }, [selected]);
-  function chooseAttachment(file?: File) {
-    if (!file) return;
-    if (!validChatAttachment(file)) {
-      setUploadError("Escolhe uma imagem JPEG, PNG, WebP ou GIF, ou um vídeo MP4/WebM, até 25 MB.");
-      return;
-    }
-    setAttachment(file);
-    setUploadError("");
-  }
   const actor = chatActor(state);
   const available = state.conversations.filter(
     (t) => !t.members.some((m) => state.blockedChatUsers.includes(m)),
@@ -180,12 +153,10 @@ export function ChatPage({
   function changeTab(next: Tab) {
     setTab(next);
     setSelected(null);
-    setDraft("");
     setNotice("");
   }
   function select(id: string) {
     setSelected(id);
-    setDraft("");
     setNotice("");
   }
   function accept() {
@@ -211,12 +182,12 @@ export function ChatPage({
     setSelected(null);
     setNotice(block ? "Utilizador bloqueado." : "Solicitação recusada.");
   }
-  async function send() {
-    const text = draft.trim();
-    if (!entry || request || sending || (!text && !attachment)) return;
+  async function sendMessage(
+    text: string,
+    attachment: File | null,
+  ): Promise<"sent" | "failed" | "stale"> {
+    if (!entry || request || (!text && !attachment)) return "stale";
     const id = entry.id;
-    setSending(true);
-    setUploadError("");
     try {
       const media = attachment ? await saveChatAttachment(attachment) : undefined;
       const message = {
@@ -243,17 +214,9 @@ export function ChatPage({
           ),
         };
       });
-      if (activeThread.current === id) {
-        setDraft("");
-        setAttachment(null);
-      }
+      return "sent";
     } catch {
-      if (activeThread.current === id)
-        setUploadError(
-          "Não foi possível guardar o anexo. Verifica o espaço disponível e tenta novamente.",
-        );
-    } finally {
-      setSending(false);
+      return "failed";
     }
   }
   function openCreated(id: string) {
@@ -496,26 +459,6 @@ export function ChatPage({
                 )}
                 <div ref={end} />
               </div>
-              {!request && attachment && (
-                <div className="chat-attachment-preview">
-                  <ChatMedia file={attachment} />
-                  <span>{attachment.name}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remover anexo"
-                    disabled={sending}
-                    onClick={() => setAttachment(null)}
-                  >
-                    <X />
-                  </Button>
-                </div>
-              )}
-              {uploadError && (
-                <p className="chat-upload-error" role="alert">
-                  {uploadError}
-                </p>
-              )}
               {request ? (
                 <div className="request-actions">
                   <Button onClick={accept}>
@@ -531,50 +474,7 @@ export function ChatPage({
                   </Button>
                 </div>
               ) : (
-                <form
-                  className="message-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    send();
-                  }}
-                >
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept={attachmentTypes}
-                    aria-label="Selecionar imagem ou vídeo"
-                    hidden
-                    onChange={(e) => {
-                      chooseAttachment(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Adicionar imagem ou vídeo"
-                    disabled={sending}
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <ImagePlus />
-                  </Button>
-                  <input
-                    aria-label="Mensagem"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Escreve uma mensagem…"
-                    maxLength={1000}
-                  />
-                  <Button
-                    type="submit"
-                    size="icon"
-                    aria-label="Enviar mensagem"
-                    disabled={sending || (!draft.trim() && !attachment)}
-                  >
-                    <Send />
-                  </Button>
-                </form>
+                <ChatComposer key={entry.id} onSend={sendMessage} />
               )}
             </>
           ) : (
