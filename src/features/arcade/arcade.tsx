@@ -14,6 +14,7 @@ import {followLabel,followAction} from './relationships';
 import {ProfilePage} from './profile-page';
 import {ProfileContext,UserLink,UserAvatar} from './profile-links';
 import { LivePage } from './live-page';
+import { submitModerationReport } from '../admin/admin-service';
 import { ChatPage } from './chat-page';
 import { SideMenu, useMenuSettings } from './side-menu';
 import { rankLives, usePopularity } from './popularity';
@@ -90,7 +91,7 @@ export function Arcade(){
  function openLive(id:string){setModal(null);void navigate({to:'/ao-vivo',search:{live:id}})}
  const pagePost=state.posts.find(p=>p.id===postId);
  function removePost(id:string){setState(s=>deleteOwnPost(s,id));setNotice('Publicação eliminada.');}
- function reportPost(p:Post,reason:string){if(p.own)return;setState(s=>({...s,reports:[...s.reports.filter(r=>r.postId!==p.id),{postId:p.id,reason,createdAt:new Date().toISOString()}]}));setNotice('Registo guardado. O serviço de moderação está indisponível.')}
+ function reportPost(p:Post,reason:string){if(p.own)return;setState(s=>({...s,reports:[...s.reports.filter(r=>r.postId!==p.id),{postId:p.id,reason,createdAt:new Date().toISOString()}]}));void submitModerationReport({targetKind:'post',targetId:p.id,targetLabel:`${p.author} · ${p.game} · ${p.text.slice(0,180)}`,reason,details:p.text.slice(0,500)}).then(sent=>setNotice(sent?'Denúncia enviada para moderação.':'Registo guardado. O serviço de moderação está indisponível.'))}
  const selectedPost=state.posts.find(p=>modal===`comments:${p.id}`);
  const updateList=(key:'liked'|'saved'|'followed'|'joined',id:string)=>setState(s=>({...s,[key]:toggle(s[key],id)}));
  const toggleFollow=(name:string)=>{if(state.followed.includes(name))setPendingUnfollow(name);else setState(s=>({...s,followed:s.followed.includes(name)?s.followed:[...s.followed,name]}));};

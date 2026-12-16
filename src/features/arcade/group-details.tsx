@@ -7,6 +7,7 @@ import {type Conversation} from './chat-model';
 import {chatActor,isGroupAdmin,editGroup,useChatFriends,addGroupMembers,removeGroupMember,leaveGroup,reportGroup,GROUP_REPORT_REASONS,MAX_GROUP_MEMBERS} from './chat-groups';
 import {ContactPortrait,GroupPortrait,PeopleSearch,PeopleList,PhotoPicker} from './chat-people';
 import {readGroupPhoto} from './group-photo';
+import {submitModerationReport} from '../admin/admin-service';
 export function GroupDetails({group,state,setState,onBack,onLeft,storageError=false}:{group:Conversation;state:State;setState:Dispatch<SetStateAction<State>>;onBack:()=>void;onLeft:()=>void;storageError?:boolean}){
  const actor=chatActor(state),admin=isGroupAdmin(group,actor);
  const [name,setName]=useState(group.name),[photo,setPhoto]=useState(group.avatar??''),[pending,setPending]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -24,7 +25,7 @@ export function GroupDetails({group,state,setState,onBack,onLeft,storageError=fa
   if(confirm.kind==='leave'){setState(s=>leaveGroup(s,actor,group.id));setConfirm(null);onLeft()}
   else{const member=confirm.name;setState(s=>removeGroupMember(s,actor,group.id,member));setConfirm(null);setNotice(`${member} foi removido do grupo.`)}
  }
- function submitReport(){if(storageError)return;setState(s=>reportGroup(s,actor,group.id,reason,details));setReporting(false);setNotice('Registo guardado. O serviço de moderação está indisponível.')}
+ function submitReport(){if(storageError)return;setState(s=>reportGroup(s,actor,group.id,reason,details));void submitModerationReport({targetKind:'group',targetId:group.id,targetLabel:group.name,reason,details});setReporting(false);setNotice('Registo guardado. O serviço de moderação está indisponível.')}
  return <section className="chat-flow-page group-details-page" aria-label={adding?'Adicionar membros':'Detalhes do grupo'}>
   <header className="chat-flow-header"><Button variant="ghost" size="icon" aria-label={adding?'Voltar aos detalhes':'Voltar à conversa'} onClick={()=>adding?setAdding(false):onBack()}><ArrowLeft/></Button><div><h1>{adding?'Adicionar membros':'O teu grupo'}</h1><p>{adding?`${group.members.length+1}/${MAX_GROUP_MEMBERS} membros`:admin?'Um espaço para a tua equipa.':'Conversas, jogos e bons momentos.'}</p></div>{!adding&&admin&&<span className="group-admin-tag"><ShieldCheck/>Admin</span>}</header>
   {adding&&<div className="chat-flow-search"><PeopleSearch value={query} onChange={setQuery}/></div>}

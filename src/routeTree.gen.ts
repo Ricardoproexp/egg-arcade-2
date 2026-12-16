@@ -18,6 +18,7 @@ import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as PublicacaoRouteImport } from './routes/publicacao'
 import { Route as LojaRouteImport } from './routes/loja'
 import { Route as PesquisarRouteImport } from './routes/pesquisar'
+import { Route as AdminRouteImport } from './routes/admin'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -56,6 +57,8 @@ const LojaRoute = LojaRouteImport.update({id:'/loja',path:'/loja',getParentRoute
 
 const PesquisarRoute = PesquisarRouteImport.update({id:'/pesquisar',path:'/pesquisar',getParentRoute:()=>rootRouteImport} as any)
 
+const AdminRoute = AdminRouteImport.update({id:'/admin',path:'/admin',getParentRoute:()=>rootRouteImport} as any)
+
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ao-vivo': typeof AoVivoRoute
@@ -66,6 +69,7 @@ export interface FileRoutesByFullPath {
   '/loja': typeof LojaRoute
   '/publicacao': typeof PublicacaoRoute
   '/perfil': typeof PerfilRoute
+  '/admin': typeof AdminRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -77,6 +81,7 @@ export interface FileRoutesByTo {
   '/loja': typeof LojaRoute
   '/publicacao': typeof PublicacaoRoute
   '/perfil': typeof PerfilRoute
+  '/admin': typeof AdminRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,13 +94,14 @@ export interface FileRoutesById {
   '/loja': typeof LojaRoute
   '/publicacao': typeof PublicacaoRoute
   '/perfil': typeof PerfilRoute
+  '/admin': typeof AdminRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/ao-vivo' | '/chat' | '/comunidades' | '/descobrir' | '/pesquisar' | '/loja' | '/publicacao' | '/perfil'
+    '/' | '/ao-vivo' | '/chat' | '/comunidades' | '/descobrir' | '/pesquisar' | '/loja' | '/publicacao' | '/perfil' | '/admin'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/ao-vivo' | '/chat' | '/comunidades' | '/descobrir' | '/pesquisar' | '/loja' | '/publicacao' | '/perfil'
+  to: '/' | '/ao-vivo' | '/chat' | '/comunidades' | '/descobrir' | '/pesquisar' | '/loja' | '/publicacao' | '/perfil' | '/admin'
   id:
     | '__root__'
     | '/'
@@ -103,7 +109,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/comunidades'
     | '/descobrir'
-    | '/pesquisar' | '/loja' | '/publicacao' | '/perfil'
+    | '/pesquisar' | '/loja' | '/publicacao' | '/perfil' | '/admin'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -116,6 +122,7 @@ export interface RootRouteChildren {
   LojaRoute: typeof LojaRoute
   PublicacaoRoute: typeof PublicacaoRoute
   PerfilRoute: typeof PerfilRoute
+  AdminRoute: typeof AdminRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -165,6 +172,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PerfilRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -178,6 +192,7 @@ const rootRouteChildren: RootRouteChildren = {
   LojaRoute: LojaRoute,
   PublicacaoRoute: PublicacaoRoute,
   PerfilRoute: PerfilRoute,
+  AdminRoute: AdminRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

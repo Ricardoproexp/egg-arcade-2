@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
@@ -98,6 +99,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const isAdminRoute = useRouterState({
+    select: (state) => state.location.pathname === "/admin" || state.location.pathname.startsWith("/admin/"),
+  });
+
+  if (isAdminRoute) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        {/* The admin panel authenticates with its own Supabase account, outside the local site session. */}
+        <HeadContent /><div className="route-outlet"><Outlet /></div>
+      </QueryClientProvider>
+    );
+  }
 
   return (
     <QueryClientProvider client={queryClient}>

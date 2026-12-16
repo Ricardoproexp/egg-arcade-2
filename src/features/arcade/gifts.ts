@@ -1,6 +1,7 @@
 import {accountKey} from './account-storage';
 import {useEffect,useRef,useState} from 'react';
 import {coinBonus,isValidCoinPack} from './coin-pricing';
+import {useShopPricing} from './shop-settings';
 export const GIFTS=[
  {id:'coin',name:'Moeda',icon:'🪙',cost:1},
  {id:'heart',name:'Coração',icon:'🧡',cost:5},
@@ -33,13 +34,15 @@ export function spendGift(wallet:Wallet,streamId:string,giftId:string):Wallet|nu
 export function useGiftWallet(){
  const storageKey=()=>accountKey('egg-account-coins-v1');
  const readBalance=()=>{try{const value=JSON.parse(localStorage.getItem(storageKey())??'0');return Number.isSafeInteger(value)&&value>=0?value:0}catch{return 0}};
+ const pricing=useShopPricing();
+ const pricingRef=useRef(pricing);pricingRef.current=pricing;
  const [balance,setBalance]=useState(readBalance);
  const balanceRef=useRef(balance);balanceRef.current=balance;
  useEffect(()=>{const sync=(event:StorageEvent)=>{if(event.key===storageKey()){const next=readBalance();balanceRef.current=next;setBalance(next)}};window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync)},[]);
  const unavailable=async():Promise<GiftResult>=>({ok:false,message:'Os presentes e a carteira de criadores ainda não estão disponíveis.'});
  async function buyLocalCoins(coins:number):Promise<GiftResult>{
   if(!isValidCoinPack(coins))return {ok:false,message:'Escolhe um pacote válido entre 100 e 10 000 moedas.'};
-  const total=coins+coinBonus(coins),next=balanceRef.current+total;
+  const total=coins+coinBonus(coins,pricingRef.current),next=balanceRef.current+total;
   if(!Number.isSafeInteger(next))return {ok:false,message:'O saldo máximo foi atingido.'};
   try{localStorage.setItem(storageKey(),JSON.stringify(next));balanceRef.current=next;setBalance(next);return {ok:true,message:`Saldo local atualizado: ${total.toLocaleString('pt-PT')} moedas adicionadas. Nenhuma cobrança foi efetuada.`}}
   catch{return {ok:false,message:'Não foi possível guardar o carregamento. Nenhuma moeda foi adicionada.'}}
