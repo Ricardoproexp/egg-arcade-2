@@ -1,0 +1,4 @@
+project_id = "vpksccdyhsdbkiwsiojf"
+
+[functions.live-session]
+verify_jwt = false

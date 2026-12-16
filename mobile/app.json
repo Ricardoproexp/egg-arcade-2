@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Egg Arcade",
+    "slug": "egg-arcade",
+    "scheme": "egg-arcade",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "pt.egg.arcade",
+      "infoPlist": {
+        "NSCameraUsageDescription": "A câmara é usada para transmitir a tua live no Egg Arcade.",
+        "NSMicrophoneUsageDescription": "O microfone é usado para transmitir áudio na tua live.",
+        "UIBackgroundModes": ["audio", "voip"]
+      }
+    },
+    "android": {
+      "package": "pt.egg.arcade",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_CAMERA",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#07131f",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-dev-client",
+      ["@livekit/react-native-expo-plugin", { "android": { "enableScreenShareService": true } }],
+      ["@config-plugins/react-native-webrtc", { "cameraPermission": "Permite ao Egg Arcade usar a câmara na tua live.", "microphonePermission": "Permite ao Egg Arcade usar o microfone na tua live." }]
+    ]
+  }
+}
