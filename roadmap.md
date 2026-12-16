@@ -1,4 +1,5 @@
 # Recriação Omlet Arcade
+
 - [ ] Visual original, imagens gaming e shell desktop/mobile.
 - [ ] Navegação, pesquisa, filtros, feed e ações persistentes.
 - [ ] Publicações, comentários, perfil, comunidades e chat locais.

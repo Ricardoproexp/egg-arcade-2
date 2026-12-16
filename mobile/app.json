@@ -37,7 +37,13 @@
     "plugins": [
       "expo-dev-client",
       ["@livekit/react-native-expo-plugin", { "android": { "enableScreenShareService": true } }],
-      ["@config-plugins/react-native-webrtc", { "cameraPermission": "Permite ao Egg Arcade usar a câmara na tua live.", "microphonePermission": "Permite ao Egg Arcade usar o microfone na tua live." }]
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Permite ao Egg Arcade usar a câmara na tua live.",
+          "microphonePermission": "Permite ao Egg Arcade usar o microfone na tua live."
+        }
+      ]
     ]
   }
 }
