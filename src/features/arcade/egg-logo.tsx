@@ -1,4 +1,4 @@
-import type { SVGProps } from 'react';
+import type { SVGProps } from "react";
 
 /** Original Egg Arcade sunny-side-up mark. */
 export function EggLogo(props: SVGProps<SVGSVGElement>) {
@@ -15,7 +15,12 @@ export function EggLogo(props: SVGProps<SVGSVGElement>) {
         fill="var(--primary)"
       />
       <circle cx="25" cy="19.5" r="3" fill="#CFE7FF" fillOpacity=".88" />
-      <path d="M9.7 29.7c2.4 5.3 7.7 8 13.1 7.3" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
+      <path
+        d="M9.7 29.7c2.4 5.3 7.7 8 13.1 7.3"
+        stroke="white"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

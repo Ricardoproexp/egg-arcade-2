@@ -1,2 +1,2 @@
-import {createContext} from 'react';
-export const SessionContext=createContext({logout:()=>{}});
+import { createContext } from "react";
+export const SessionContext = createContext({ logout: () => {} });
