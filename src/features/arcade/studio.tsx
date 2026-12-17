@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Camera, Check, LogIn, Monitor, Radio, Square, Video } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, Check, Monitor, Radio, Square, Video } from "lucide-react";
 import {
   createLocalAudioTrack,
   createLocalScreenTracks,
@@ -8,15 +8,19 @@ import {
   Track,
   type LocalTrack,
 } from "livekit-client";
-import type { Session } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/lib/supabase";
 import { games } from "./store";
 
 type Source = "camera" | "screen";
 type Quality = "720p" | "1080p";
-type StreamCredentials = { streamId: string; roomName: string; serverUrl: string; token: string };
+type StreamCredentials = {
+  streamId: string;
+  roomName: string;
+  serverUrl: string;
+  token: string;
+  controlToken: string;
+};
 const qualityOptions: Record<
   Quality,
   { width: number; height: number; frameRate: number; bitrate: number; label: string }
@@ -44,45 +48,18 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
   const [quality, setQuality] = useState<Quality>("720p");
   const [title, setTitle] = useState("");
   const [game, setGame] = useState<string>(games[0]);
-  const [displayName, setDisplayName] = useState(creatorName);
-  const [session, setSession] = useState<Session | null>(null);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [register, setRegister] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
+  const displayName = creatorName;
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState(false);
   const [isLive, setIsLive] = useState(false);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authFeedback, setAuthFeedback] = useState("");
   const [liveCredentials, setLiveCredentials] = useState<StreamCredentials | null>(null);
   const [actualResolution, setActualResolution] = useState("");
   const video = useRef<HTMLVideoElement>(null);
   const previewTracks = useRef<LocalTrack[]>([]);
   const room = useRef<Room | null>(null);
   const liveId = useRef<string | null>(null);
+  const liveControlToken = useRef<string | null>(null);
   const busyRef = useRef(false);
-
-  useEffect(() => {
-    if (!supabase) return;
-    let alive = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (alive) {
-        setSession(data.session);
-        const userName = data.session?.user.user_metadata["display_name"];
-        if (typeof userName === "string" && userName.trim()) setDisplayName(userName);
-      }
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next);
-      const userName = next?.user.user_metadata["display_name"];
-      if (typeof userName === "string" && userName.trim()) setDisplayName(userName);
-    });
-    return () => {
-      alive = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -90,7 +67,11 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
       for (const track of previewTracks.current) track.stop();
       if (liveId.current && supabase) {
         void supabase.functions.invoke("live-session", {
-          body: { action: "end", streamId: liveId.current },
+          body: {
+            action: "end",
+            streamId: liveId.current,
+            controlToken: liveControlToken.current,
+          },
         });
       }
     };
@@ -160,58 +141,10 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
     setActive(true);
   }
 
-  async function authenticate(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase) return;
-    setAuthBusy(true);
-    setAuthFeedback("");
-    try {
-      if (register) {
-        const name = displayName.trim() || creatorName.trim();
-        const { data, error: authError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { display_name: name } },
-        });
-        if (authError) throw authError;
-        if (!data.session) {
-          setAuthFeedback("Conta criada. Confirma o email; depois volta aqui para iniciar sessão.");
-          return;
-        }
-        setSession(data.session);
-        setAuthOpen(false);
-        setNotice("Conta criada. Clica em Iniciar transmissão quando estiveres pronto.");
-      } else {
-        const { data, error: authError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (authError) throw authError;
-        setSession(data.session);
-        setAuthOpen(false);
-        setNotice("Sessão iniciada. Clica em Iniciar transmissão para publicar a live.");
-      }
-    } catch (authError) {
-      const message = authError instanceof Error ? authError.message : "";
-      setAuthFeedback(
-        /invalid login credentials/i.test(message)
-          ? "Email ou palavra-passe incorretos."
-          : message || "Não foi possível autenticar. Tenta novamente.",
-      );
-    } finally {
-      setAuthBusy(false);
-    }
-  }
-
   async function startLive() {
     if (busyRef.current || isLive) return;
     if (!supabase) {
-      setError("A autenticação do serviço de lives não está configurada neste site.");
-      return;
-    }
-    if (!session) {
-      setAuthFeedback("");
-      setAuthOpen(true);
+      setError("O serviço de transmissões não está configurado neste site.");
       return;
     }
     if (!title.trim()) {
@@ -233,11 +166,7 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
       const { data, error: startError } = await supabase.functions.invoke("live-session", {
         body: {
           action: "start",
-          creatorName:
-            displayName.trim() ||
-            creatorName.trim() ||
-            session.user.email?.split("@")[0] ||
-            "Jogador",
+          creatorName: displayName.trim() || creatorName.trim() || "Jogador",
           title: title.trim(),
           game,
           source,
@@ -247,12 +176,13 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
         throw new Error(
           data?.error || startError.message || "O servidor não conseguiu iniciar a live.",
         );
-      if (!data?.streamId || !data?.serverUrl || !data?.token)
+      if (!data?.streamId || !data?.serverUrl || !data?.token || !data?.controlToken)
         throw new Error(
           data?.error || "O servidor devolveu uma configuração de transmissão inválida.",
         );
       credentials = data as StreamCredentials;
       liveId.current = credentials.streamId;
+      liveControlToken.current = credentials.controlToken;
       const activeRoom = new Room({ adaptiveStream: true, dynacast: true });
       room.current = activeRoom;
       await activeRoom.connect(credentials.serverUrl, credentials.token);
@@ -291,7 +221,13 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
       }
       const { data: startedData, error: startedError } = await supabase.functions.invoke(
         "live-session",
-        { body: { action: "started", streamId: credentials.streamId } },
+        {
+          body: {
+            action: "started",
+            streamId: credentials.streamId,
+            controlToken: credentials.controlToken,
+          },
+        },
       );
       if (startedError)
         throw new Error(
@@ -304,13 +240,18 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
       if (credentials && supabase) {
         try {
           await supabase.functions.invoke("live-session", {
-            body: { action: "end", streamId: credentials.streamId },
+            body: {
+              action: "end",
+              streamId: credentials.streamId,
+              controlToken: credentials.controlToken,
+            },
           });
         } catch {
           /* best-effort cleanup */
         }
       }
       liveId.current = null;
+      liveControlToken.current = null;
       room.current?.disconnect();
       room.current = null;
       releaseCapture();
@@ -332,16 +273,22 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
     setBusy(true);
     setError("");
     const streamId = liveId.current;
+    const controlToken = liveControlToken.current;
     room.current?.disconnect();
     room.current = null;
     releaseCapture();
     liveId.current = null;
+    liveControlToken.current = null;
     setLiveCredentials(null);
     setIsLive(false);
     try {
       if (supabase && streamId) {
         const { error: endError } = await supabase.functions.invoke("live-session", {
-          body: { action: "end", streamId },
+          body: {
+            action: "end",
+            streamId,
+            controlToken,
+          },
         });
         if (endError) setError("A ligação terminou, mas o servidor não confirmou o fecho da live.");
       }
@@ -505,74 +452,6 @@ export function Studio({ creatorName = "" }: { creatorName?: string }) {
           {error}
         </p>
       )}
-      <Dialog open={authOpen} onOpenChange={setAuthOpen}>
-        <DialogContent className="arcade-dialog studio-auth-dialog">
-          <span className="studio-kicker">
-            <LogIn size={14} /> CONTA EGG ARCADE
-          </span>
-          <DialogTitle>
-            {register ? "Criar conta para transmitir" : "Inicia sessão para transmitir"}
-          </DialogTitle>
-          <DialogDescription>
-            Inicia sessão para publicar a tua transmissão no Egg Arcade.
-          </DialogDescription>
-          <form className="studio-auth-form" onSubmit={(event) => void authenticate(event)}>
-            {register && (
-              <label>
-                Nome de jogador
-                <input
-                  value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  maxLength={48}
-                  placeholder="O teu nome"
-                />
-              </label>
-            )}
-            <label>
-              Email
-              <input
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="nome@email.com"
-              />
-            </label>
-            <label>
-              Palavra-passe
-              <input
-                type="password"
-                autoComplete={register ? "new-password" : "current-password"}
-                required
-                minLength={6}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Pelo menos 6 caracteres"
-              />
-            </label>
-            {authFeedback && (
-              <p className="studio-error" role="alert">
-                {authFeedback}
-              </p>
-            )}
-            <Button type="submit" disabled={authBusy || !supabase}>
-              {authBusy ? "A validar…" : register ? "Criar conta" : "Iniciar sessão"}
-            </Button>
-          </form>
-          <button
-            className="studio-auth-switch"
-            type="button"
-            disabled={authBusy}
-            onClick={() => {
-              setRegister(!register);
-              setAuthFeedback("");
-            }}
-          >
-            {register ? "Já tenho conta? Iniciar sessão" : "Criar conta"}
-          </button>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
