@@ -9146,63 +9146,6 @@ body:has(.publication-mode) {
   font-size: 10px;
   line-height: 1.6;
 }
-.studio-auth {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--background);
-}
-.studio-auth > div:first-child {
-  grid-column: 1/-1;
-  display: grid;
-  gap: 5px;
-}
-.studio-auth > div:first-child strong {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-}
-.studio-auth > div:first-child strong svg {
-  color: var(--primary);
-}
-.studio-auth > div:first-child small {
-  font-size: 10px;
-  line-height: 1.6;
-}
-.studio-auth > label {
-  gap: 6px;
-  font-size: 10px;
-}
-.studio-auth > label input {
-  padding: 9px 10px;
-  font-size: 11px;
-}
-.studio-auth-actions {
-  grid-column: 1/-1;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.studio-auth-actions button {
-  font-size: 10px;
-}
-.studio-auth-signed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.studio-auth-signed > div:first-child {
-  min-width: 0;
-}
-.studio-auth-signed button {
-  flex-shrink: 0;
-  font-size: 9px;
-}
 .studio-network-note {
   display: flex;
   gap: 10px;
@@ -9293,13 +9236,6 @@ body:has(.publication-mode) {
   .studio-source {
     padding: 11px;
   }
-  .studio-auth {
-    grid-template-columns: 1fr;
-  }
-  .studio-auth > div:first-child,
-  .studio-auth-actions {
-    grid-column: auto;
-  }
   .studio-action-row button:nth-child(3) {
     margin-left: 0;
   }
@@ -9313,49 +9249,6 @@ body:has(.publication-mode) {
   .studio-live-actions code {
     overflow-wrap: anywhere;
   }
-}
-.studio-auth-dialog {
-  width: min(440px, calc(100% - 28px));
-  max-width: 440px;
-  display: grid;
-  gap: 13px;
-}
-.studio-auth-dialog > h2 {
-  font-size: 20px;
-  padding-right: 28px;
-}
-.studio-auth-dialog > p {
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--muted-foreground);
-}
-.studio-auth-form {
-  display: grid;
-  gap: 12px;
-}
-.studio-auth-form label {
-  display: grid;
-  gap: 6px;
-  font-size: 11px;
-}
-.studio-auth-form input {
-  min-height: 42px;
-  font-size: 12px;
-}
-.studio-auth-form > button {
-  margin-top: 3px;
-}
-.studio-auth-switch {
-  justify-self: center;
-  border: 0;
-  background: transparent;
-  color: var(--primary);
-  font-size: 11px;
-  padding: 6px;
-}
-.studio-auth-switch:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 /* Separate local recording studio */
 .recorder-dialog {

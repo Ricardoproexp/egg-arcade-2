@@ -43,6 +43,29 @@ async function getUser(request: Request) {
   return error ? null : data.user;
 }
 
+// Local Arcade accounts live on-device, so a random per-stream capability authorizes only start/end.
+function makeControlToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+async function hashControlToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hasControlToken(streamId: string, token: unknown) {
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token) || !admin) return false;
+  const { data, error } = await admin
+    .from("live_stream_controls")
+    .select("stream_id")
+    .eq("stream_id", streamId)
+    .eq("token_hash", await hashControlToken(token))
+    .maybeSingle();
+  return !error && !!data;
+}
+
 async function makeToken(room: string, identity: string, name: string, canPublish: boolean) {
   if (!livekitApiKey || !livekitApiSecret) throw new Error("LiveKit credentials are missing.");
   const accessToken = new AccessToken(livekitApiKey, livekitApiSecret, {
@@ -104,6 +127,7 @@ Deno.serve(async (request) => {
           .from("live_streams")
           .update({ status: "ended", ended_at: new Date().toISOString() })
           .eq("id", stream.id);
+        await admin.from("live_stream_controls").delete().eq("stream_id", stream.id);
         return json(404, { error: "Esta transmissão já terminou." });
       }
       const identity = `viewer-${crypto.randomUUID()}`;
@@ -116,7 +140,6 @@ Deno.serve(async (request) => {
   }
 
   const user = await getUser(request);
-  if (!user) return json(401, { error: "Inicia sessão para gerir uma transmissão." });
   if (!admin || !roomService || !livekitReady)
     return json(503, { error: "O serviço LiveKit ainda não está configurado." });
 
@@ -133,18 +156,21 @@ Deno.serve(async (request) => {
     const source = body.source === "screen" ? "screen" : "camera";
     if (!creatorName || !title || !game)
       return json(400, { error: "Indica o nome do criador, o título e o jogo." });
-    const { count: activeCount, error: activeLookupError } = await admin
-      .from("live_streams")
-      .select("id", { count: "exact", head: true })
-      .eq("owner_id", user.id)
-      .in("status", ["starting", "live"]);
-    if (activeLookupError)
-      return json(500, { error: "Não foi possível verificar as tuas transmissões ativas." });
-    if ((activeCount ?? 0) > 0) return json(409, { error: "Já tens uma transmissão ativa." });
+    if (user) {
+      const { count: activeCount, error: activeLookupError } = await admin
+        .from("live_streams")
+        .select("id", { count: "exact", head: true })
+        .eq("owner_id", user.id)
+        .in("status", ["starting", "live"]);
+      if (activeLookupError)
+        return json(500, { error: "Não foi possível verificar as tuas transmissões ativas." });
+      if ((activeCount ?? 0) > 0) return json(409, { error: "Já tens uma transmissão ativa." });
+    }
 
     const id = crypto.randomUUID();
     const roomName = `egg-${id}`;
-    const hostIdentity = `host-${user.id}-${id}`;
+    const hostIdentity = `host-${user?.id ?? "local"}-${id}`;
+    const controlToken = makeControlToken();
     try {
       await roomService.createRoom({
         name: roomName,
@@ -156,7 +182,7 @@ Deno.serve(async (request) => {
         id,
         room_name: roomName,
         host_identity: hostIdentity,
-        owner_id: user.id,
+        owner_id: user?.id ?? null,
         creator_name: creatorName,
         title,
         game,
@@ -164,10 +190,16 @@ Deno.serve(async (request) => {
         status: "starting",
       });
       if (insertError) throw insertError;
+      const { error: controlError } = await admin.from("live_stream_controls").insert({
+        stream_id: id,
+        token_hash: await hashControlToken(controlToken),
+      });
+      if (controlError) throw controlError;
       const token = await makeToken(roomName, hostIdentity, creatorName, true);
-      return json(201, { streamId: id, roomName, serverUrl: livekitUrl, token });
+      return json(201, { streamId: id, roomName, serverUrl: livekitUrl, token, controlToken });
     } catch (error) {
       console.error("start live failed", error);
+      await admin.from("live_streams").delete().eq("id", id);
       try {
         await roomService.deleteRoom(roomName);
       } catch {
@@ -179,13 +211,15 @@ Deno.serve(async (request) => {
 
   if (action === "started") {
     const streamId = String(body.streamId ?? "");
-    const { data: stream, error } = await admin
+    if (!user && !(await hasControlToken(streamId, body.controlToken)))
+      return json(401, { error: "Não foi possível validar o controlo desta transmissão." });
+    let streamQuery = admin
       .from("live_streams")
       .select("id,room_name,host_identity,owner_id,status")
       .eq("id", streamId)
-      .eq("owner_id", user.id)
-      .eq("status", "starting")
-      .maybeSingle();
+      .eq("status", "starting");
+    streamQuery = user ? streamQuery.eq("owner_id", user.id) : streamQuery.is("owner_id", null);
+    const { data: stream, error } = await streamQuery.maybeSingle();
     if (error || !stream)
       return json(404, { error: "Não foi encontrada uma transmissão tua a iniciar." });
     try {
@@ -197,8 +231,7 @@ Deno.serve(async (request) => {
       const { error: updateError } = await admin
         .from("live_streams")
         .update({ status: "live", started_at: now })
-        .eq("id", stream.id)
-        .eq("owner_id", user.id);
+        .eq("id", stream.id);
       if (updateError) throw updateError;
       return json(200, { ok: true, startedAt: now });
     } catch (error) {
@@ -209,19 +242,22 @@ Deno.serve(async (request) => {
 
   if (action === "end") {
     const streamId = String(body.streamId ?? "");
-    const { data: stream, error } = await admin
+    if (!user && !(await hasControlToken(streamId, body.controlToken)))
+      return json(401, { error: "Não foi possível validar o controlo desta transmissão." });
+    let streamQuery = admin
       .from("live_streams")
       .select("id,room_name,owner_id")
       .eq("id", streamId)
-      .eq("owner_id", user.id)
-      .in("status", ["starting", "live"])
-      .maybeSingle();
+      .in("status", ["starting", "live"]);
+    streamQuery = user ? streamQuery.eq("owner_id", user.id) : streamQuery.is("owner_id", null);
+    const { data: stream, error } = await streamQuery.maybeSingle();
     if (error || !stream)
       return json(404, { error: "Não foi encontrada uma transmissão tua ativa." });
     await admin
       .from("live_streams")
       .update({ status: "ended", ended_at: new Date().toISOString() })
       .eq("id", stream.id);
+    await admin.from("live_stream_controls").delete().eq("stream_id", stream.id);
     try {
       await roomService.deleteRoom(stream.room_name);
     } catch (error) {
