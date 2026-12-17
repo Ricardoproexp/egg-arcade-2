@@ -15,6 +15,16 @@ beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
 });
 afterEach(cleanup);
+it("removes the header login button but keeps the main login action", async () => {
+  render(
+    <WelcomeGate>
+      <h1>Feed privado</h1>
+    </WelcomeGate>,
+  );
+  expect(await screen.findByRole("heading", { name: /O teu jogo/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Fazer login$/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Já tenho conta. Fazer login" })).toBeInTheDocument();
+});
 it("shows onboarding, validates signup, persists preview session, logs out without a recovery step", async () => {
   const view = render(
     <WelcomeGate>
@@ -72,7 +82,7 @@ it("validates local login and restores the session without storing a plaintext p
       <TestLogout />
     </WelcomeGate>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Fazer login" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Já tenho conta. Fazer login" }));
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "demo@example.com" } });
   fireEvent.change(screen.getByLabelText("Palavra-passe"), { target: { value: "example123" } });
   fireEvent.click(screen.getByRole("button", { name: "Mostrar palavra-passe" }));
@@ -210,7 +220,7 @@ it("shows a visible error when the email or password is not registered", async (
       <h1>Feed privado</h1>
     </WelcomeGate>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Fazer login" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Já tenho conta. Fazer login" }));
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "missing@example.com" } });
   fireEvent.change(screen.getByLabelText("Palavra-passe"), { target: { value: "wrong" } });
   expect(screen.getByLabelText("Palavra-passe")).toHaveAttribute("minLength", "1");

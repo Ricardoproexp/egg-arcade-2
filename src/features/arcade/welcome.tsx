@@ -341,13 +341,6 @@ export function WelcomeGate({ children }: { children: ReactNode }) {
             <small>PLAY. STREAM. CONNECT.</small>
           </span>
         </a>
-        <div className="entry-header-action">
-          <span>Já fazes parte da comunidade?</span>
-          <Button variant="outline" onClick={() => change("login")}>
-            Fazer login
-            <ArrowRight size={16} />
-          </Button>
-        </div>
       </header>
       <main className={`entry-layout ${mode !== "welcome" ? "entry-form-layout" : ""}`}>
         <section className="entry-story">

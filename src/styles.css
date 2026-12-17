@@ -5250,18 +5250,6 @@ video {
   font-size: 8px;
   margin-top: 2px;
 }
-.entry-header-action {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.entry-header-action > span {
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-.entry-header-action button {
-  font-size: 12px;
-}
 .entry-layout {
   max-width: 1200px;
   margin: 64px auto 72px;
@@ -5607,18 +5595,11 @@ video {
   .entry-header {
     min-height: 82px;
   }
-  .entry-header-action > span {
-    display: none;
-  }
   .entry-brand {
     font-size: 22px;
   }
   .entry-brand > svg {
     width: 33px;
-  }
-  .entry-header-action button {
-    font-size: 11px;
-    padding: 0 12px;
   }
   .entry-layout {
     grid-template-columns: 1fr;
